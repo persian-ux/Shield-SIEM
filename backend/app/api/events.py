@@ -1,0 +1,55 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.models.event import SecurityEvent
+from app.schemas.event import (
+    SecurityEventCreate,
+    SecurityEventResponse,
+)
+
+router = APIRouter(
+    prefix="/api/v1/events",
+    tags=["Security Events"]
+)
+
+
+@router.post(
+    "/",
+    response_model=SecurityEventResponse,
+    status_code=201
+)
+async def create_event(
+    event_data: SecurityEventCreate,
+    db: AsyncSession = Depends(get_db)
+):
+    event = SecurityEvent(
+        **event_data.model_dump(exclude_none=True)
+    )
+
+    db.add(event)
+    await db.commit()
+    await db.refresh(event)
+
+    return event
+
+
+@router.get("/", response_model=list[SecurityEventResponse])
+async def get_events(
+    limit: int = 50,
+    db: AsyncSession = Depends(get_db)
+):
+    if not 1 <= limit <= 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 100"
+        )
+
+    result = await db.execute(
+        select(SecurityEvent)
+        .order_by(SecurityEvent.timestamp.desc())
+        .limit(limit)
+    )
+
+    return result.scalars().all()
