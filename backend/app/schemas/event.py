@@ -1,5 +1,7 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_serializer
+
+from app.schemas.time_utils import serialize_utc_datetime
 
 
 class SecurityEventCreate(BaseModel):
@@ -26,3 +28,7 @@ class SecurityEventResponse(BaseModel):
     raw_log: str | None
     timestamp: datetime
     created_at: datetime
+
+    @field_serializer("timestamp", "created_at")
+    def serialize_dt(self, value: datetime) -> str:
+        return serialize_utc_datetime(value)

@@ -1,8 +1,9 @@
-
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_serializer
+
+from app.schemas.time_utils import serialize_utc_datetime
 
 
 class SecurityAlertResponse(BaseModel):
@@ -21,8 +22,10 @@ class SecurityAlertResponse(BaseModel):
     last_seen: datetime
     created_at: datetime
 
+    @field_serializer("first_seen", "last_seen", "created_at")
+    def serialize_dt(self, value: datetime) -> str:
+        return serialize_utc_datetime(value)
+
 
 class AlertStatusUpdate(BaseModel):
-
     status: Literal["open", "acknowledged", "resolved"]
-

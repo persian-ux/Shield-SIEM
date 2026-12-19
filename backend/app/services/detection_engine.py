@@ -179,3 +179,48 @@ async def detect_suspicious_ssh_login(
     await db.flush()
 
     return alert
+
+
+FIM_ALERT_CONFIG = {
+    "fim_file_created": ("Unexpected File Created", "medium"),
+    "fim_file_modified": ("File Integrity Modified", "high"),
+    "fim_file_deleted": ("Critical File Deleted", "critical"),
+}
+
+
+async def detect_file_integrity_violation(
+    db: AsyncSession,
+    event: SecurityEvent
+):
+    """
+    Generate a security alert when a File Integrity Monitoring
+    event (created, modified, or deleted) is recorded.
+    """
+    config = FIM_ALERT_CONFIG.get(event.event_type)
+    if config is None:
+        return None
+
+    title, severity = config
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    event_time = event.timestamp
+    if event_time is not None and event_time.tzinfo is not None:
+        event_time = event_time.astimezone(timezone.utc).replace(tzinfo=None)
+    else:
+        event_time = event_time or now
+
+    alert = SecurityAlert(
+        alert_type="file_integrity_violation",
+        title=title,
+        description=event.message,
+        severity=severity,
+        source_ip=event.source_ip or "127.0.0.1",
+        username=event.username,
+        event_count=1,
+        status="open",
+        first_seen=event_time,
+        last_seen=event_time
+    )
+
+    db.add(alert)
+    await db.flush()
+    return alert

@@ -1,13 +1,21 @@
-from app.api.events import router as events_router
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from app.api.alerts import router as alerts_router
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.database import init_db
-from app.models.event import SecurityEvent
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.alerts import router as alerts_router
+from app.api.collectors import build_collector_status, router as collectors_router
+from app.api.events import router as events_router
+from app.api.fim import router as fim_router
+from app.core.database import get_db, init_db
 from app.models.alert import SecurityAlert
+from app.models.collector import CollectorHeartbeat
+from app.models.event import SecurityEvent
+from app.models.fim import FimBaseline
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -25,13 +33,19 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.include_router(events_router)
 app.include_router(alerts_router)
+app.include_router(collectors_router)
+app.include_router(fim_router)
+
 
 @app.get("/")
 def root():
@@ -48,16 +62,26 @@ def health():
     return {
         "status": "healthy",
         "service": "Shield SIEM Lite API",
-        "timestamp": datetime.now(timezone.utc).isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     }
 
 
 @app.get("/api/v1/status")
-def system_status():
+async def system_status(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(CollectorHeartbeat))
+    collectors = [build_collector_status(row) for row in result.scalars().all()]
+    collector_map = {c.collector_name: c.status for c in collectors}
+    active_count = sum(1 for c in collectors if c.is_online)
+
+    ssh_status = collector_map.get("ssh_collector", "offline")
+    fim_status = collector_map.get("fim_collector", "offline")
+
     return {
         "platform": "Shield SIEM Lite",
         "status": "operational",
         "monitoring": True,
-        "log_collection": "initializing",
-        "threat_detection": "initializing"
+        "log_collection": ssh_status,
+        "fim_monitoring": fim_status,
+        "active_collectors": active_count,
+        "threat_detection": "active",
     }

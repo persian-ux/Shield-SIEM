@@ -8,9 +8,11 @@ from app.schemas.event import (
     SecurityEventCreate,
     SecurityEventResponse,
 )
+from app.schemas.time_utils import to_utc_naive
 from app.services.detection_engine import (
     detect_ssh_brute_force,
-    detect_suspicious_ssh_login
+    detect_suspicious_ssh_login,
+    detect_file_integrity_violation,
 )
 
 router = APIRouter(
@@ -28,9 +30,11 @@ async def create_event(
     event_data: SecurityEventCreate,
     db: AsyncSession = Depends(get_db)
 ):
-    event = SecurityEvent(
-        **event_data.model_dump(exclude_none=True)
-    )
+    payload = event_data.model_dump(exclude_none=True)
+    if "timestamp" in payload:
+        payload["timestamp"] = to_utc_naive(payload["timestamp"])
+
+    event = SecurityEvent(**payload)
 
     db.add(event)
     await db.commit()
@@ -50,6 +54,14 @@ async def create_event(
             db=db,
             source_ip=event.source_ip,
             username=event.username
+        )
+        await db.commit()
+
+    # File Integrity Monitoring detection
+    elif event.event_type.startswith("fim_"):
+        await detect_file_integrity_violation(
+            db=db,
+            event=event
         )
         await db.commit()
 
