@@ -38,7 +38,8 @@ allowed_origins = [
     for origin in os.environ.get("CORS_ORIGINS", default_origins).split(",")
     if origin.strip()
 ]
-allow_origin_regex = os.environ.get("CORS_ORIGIN_REGEX") or None
+default_regex = r"https://.*\.vercel\.app" if os.environ.get("VERCEL") else ""
+allow_origin_regex = os.environ.get("CORS_ORIGIN_REGEX", default_regex) or None
 
 app.add_middleware(
     CORSMiddleware,
