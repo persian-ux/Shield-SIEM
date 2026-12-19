@@ -8,6 +8,10 @@ from app.schemas.event import (
     SecurityEventCreate,
     SecurityEventResponse,
 )
+from app.services.detection_engine import (
+    detect_ssh_brute_force,
+    detect_suspicious_ssh_login
+)
 
 router = APIRouter(
     prefix="/api/v1/events",
@@ -31,6 +35,23 @@ async def create_event(
     db.add(event)
     await db.commit()
     await db.refresh(event)
+
+    # SSH brute-force detection
+    if event.event_type == "ssh_login_failed" and event.source_ip:
+        await detect_ssh_brute_force(
+            db=db,
+            source_ip=event.source_ip
+        )
+        await db.commit()
+
+    # Suspicious successful SSH login detection
+    elif event.event_type == "ssh_login_success" and event.source_ip:
+        await detect_suspicious_ssh_login(
+            db=db,
+            source_ip=event.source_ip,
+            username=event.username
+        )
+        await db.commit()
 
     return event
 

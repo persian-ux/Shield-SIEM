@@ -1,13 +1,13 @@
 from app.api.events import router as events_router
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-
+from app.api.alerts import router as alerts_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import init_db
 from app.models.event import SecurityEvent
-
+from app.models.alert import SecurityAlert
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,6 +31,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(events_router)
+app.include_router(alerts_router)
 
 @app.get("/")
 def root():
